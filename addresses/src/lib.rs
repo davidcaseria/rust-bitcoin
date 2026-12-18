@@ -15,8 +15,8 @@
 //! Available without `alloc`:
 //!
 //! - Constructing addresses: [`Address::p2pkh`], [`Address::p2sh_from_hash`], [`Address::p2wpkh`],
-//!   [`Address::p2wsh_from_hash`], [`Address::p2tr`], [`Address::p2tr_tweaked`], [`Address::p2a`],
-//!   and [`Address::from_witness_program`].
+//!   [`Address::p2wsh_from_hash`], [`Address::p2tr`], [`Address::p2tr_tweaked`], [`Address::p2mr`],
+//!   [`Address::p2a`], and [`Address::from_witness_program`].
 //! - Parsing legacy (base58) addresses with [`Address::from_base58_str`].
 //! - Formatting addresses using `Display` and `Debug`. Both legacy and SegWit addresses can be
 //!   displayed.
@@ -244,6 +244,12 @@ pub enum AddressType {
     P2wsh,
     /// Pay to Taproot.
     P2tr,
+    /// Pay to Merkle root.
+    ///
+    /// A native SegWit version 2 program of 32 bytes. See [BIP-0360].
+    ///
+    /// [BIP-0360]: <https://github.com/bitcoin-hashcover/bips/blob/master/bip-0360.mediawiki>
+    P2mr,
     /// Pay to anchor.
     P2a,
 }
@@ -256,6 +262,7 @@ impl fmt::Display for AddressType {
             Self::P2wpkh => "p2wpkh",
             Self::P2wsh => "p2wsh",
             Self::P2tr => "p2tr",
+            Self::P2mr => "p2mr",
             Self::P2a => "p2a",
         })
     }
@@ -270,6 +277,7 @@ impl FromStr for AddressType {
             "p2wpkh" => Ok(Self::P2wpkh),
             "p2wsh" => Ok(Self::P2wsh),
             "p2tr" => Ok(Self::P2tr),
+            "p2mr" => Ok(Self::P2mr),
             "p2a" => Ok(Self::P2a),
             _ => Err(UnknownAddressTypeError(s.into())),
         }
@@ -877,6 +885,17 @@ impl Address {
         Self::from_witness_program(WitnessProgram::p2a(), params)
     }
 
+    /// Constructs a new pay-to-Merkle-root (P2MR) [`Address`] from a script-tree Merkle root.
+    ///
+    /// The address is a SegWit version 2 program. Mainnet addresses start with `bc1z`. P2MR does
+    /// not tweak an internal key. See [BIP-0360].
+    ///
+    /// [BIP-0360]: <https://github.com/bitcoin-hashcover/bips/blob/master/bip-0360.mediawiki>
+    pub fn p2mr(merkle_root: TapNodeHash, params: impl Into<AddressParams>) -> Self {
+        let program = WitnessProgram::p2mr(merkle_root);
+        Self::from_witness_program(program, params)
+    }
+
     /// Constructs a new [`Address`] from an arbitrary [`WitnessProgram`].
     ///
     /// This only exists to support future witness versions. If you are doing normal mainnet things
@@ -889,6 +908,9 @@ impl Address {
     /// Gets the address type of the [`Address`].
     ///
     /// Returns `None` if unknown, non-standard or related to the future witness version.
+    ///
+    /// A 32-byte witness version 2 program is pay-to-Merkle-root ([`AddressType::P2mr`]). Other
+    /// version 2 lengths stay untyped, as they did before P2MR.
     #[inline]
     pub fn address_type(&self) -> Option<AddressType> {
         match *self.inner() {
@@ -903,6 +925,8 @@ impl Address {
                     Some(AddressType::P2tr)
                 } else if program.is_p2a() {
                     Some(AddressType::P2a)
+                } else if program.is_p2mr() {
+                    Some(AddressType::P2mr)
                 } else {
                     None
                 },
@@ -1049,7 +1073,7 @@ impl Address {
             Some(AddressType::P2sh) =>
                 payload == segwit_redeem_hash(pubkey.pubkey_hash()).as_byte_array(),
             Some(AddressType::P2tr) => payload == XOnlyPublicKey::from(pubkey).serialize().0,
-            Some(AddressType::P2wsh | AddressType::P2a) | None => false,
+            Some(AddressType::P2wsh | AddressType::P2a | AddressType::P2mr) | None => false,
         }
     }
 
@@ -1361,6 +1385,8 @@ include!("../include/newtype.rs"); // Explained in `REPO_DIR/docs/README.md`.
 #[cfg(feature = "alloc")]
 #[cfg(test)]
 mod tests {
+    use alloc::string::ToString;
+
     use primitives::RedeemScriptBuf;
 
     use super::*;
@@ -1430,8 +1456,13 @@ mod tests {
             // Related to future extensions, addresses are valid but have no type
             // SegWit v1 and len != 32
             ("bc1pw508d6qejxtdg4y5r3zarvary0c5xw7kw508d6qejxtdg4y5r3zarvary0c5xw7kt5nd6y", None),
-            // SegWit v2
+            // SegWit v2 program that is not 32 bytes. P2MR is only the 32-byte program.
             ("bc1zw508d6qejxtdg4y5r3zarvaryvaxxpcs", None),
+            // BIP-0360 example P2MR address.
+            (
+                "bc1zzmv50jjgxxhww6ve4g5zpewrkjqhr06fyujpm20tuezdlxmfphcqfc80ve",
+                Some(AddressType::P2mr),
+            ),
         ];
         for (address, expected_type) in &addresses {
             let addr = address
@@ -1601,7 +1632,9 @@ mod tests {
             .unwrap();
         let xonly = XOnlyPublicKey::from(pubkey);
 
-        for version in [WitnessVersion::V0, WitnessVersion::V1, WitnessVersion::V13] {
+        for version in
+            [WitnessVersion::V0, WitnessVersion::V1, WitnessVersion::V2, WitnessVersion::V13]
+        {
             let address = |bytes: &[u8]| {
                 let program = WitnessProgram::new(version, bytes).unwrap();
                 Address::from_witness_program(program, AddressParams::MAINNET)
@@ -1644,6 +1677,68 @@ mod tests {
     fn valid_address_parses_correctly() {
         let addr = "p2tr".parse::<AddressType>().expect("false negative while parsing address");
         assert_eq!(addr, AddressType::P2tr);
+        assert_eq!("p2mr".parse::<AddressType>().unwrap(), AddressType::P2mr);
+        assert_eq!(AddressType::P2mr.to_string(), "p2mr");
+    }
+
+    #[test]
+    fn p2mr_address_round_trip() {
+        // BIP-0360 example. The witness program is a 32-byte script-tree Merkle root.
+        const MAINNET: &str = "bc1zzmv50jjgxxhww6ve4g5zpewrkjqhr06fyujpm20tuezdlxmfphcqfc80ve";
+        let address = MAINNET
+            .parse::<Address<_>>()
+            .unwrap()
+            .require_network(AddressParams::MAINNET)
+            .expect("mainnet");
+        assert_eq!(address.address_type(), Some(AddressType::P2mr));
+        assert!(address.is_spend_standard());
+        assert_eq!(address.to_string(), MAINNET);
+
+        let program = address.witness_program().expect("segwit address");
+        assert!(program.is_p2mr());
+        assert!(!program.is_p2tr());
+        assert_eq!(program.version(), WitnessVersion::V2);
+        let merkle_root = TapNodeHash::from_byte_array(
+            program.program().as_bytes().try_into().expect("32-byte program"),
+        );
+        assert_eq!(Address::p2mr(merkle_root, AddressParams::MAINNET), address);
+
+        let script = address.script_pubkey();
+        assert_eq!(script.as_bytes().len(), 34);
+        assert_eq!(script.as_bytes()[0], WitnessVersion::V2.to_num() + 0x50);
+        assert_eq!(&script.as_bytes()[2..], merkle_root.as_byte_array());
+        assert_eq!(
+            Address::from_script(&script, AddressParams::MAINNET).unwrap(),
+            address
+        );
+
+        // A 20-byte version 2 program stays an untyped future witness version.
+        let future = "bc1zw508d6qejxtdg4y5r3zarvaryvaxxpcs"
+            .parse::<Address<_>>()
+            .unwrap()
+            .require_network(AddressParams::MAINNET)
+            .expect("mainnet");
+        assert_eq!(future.address_type(), None);
+        assert!(!future.is_spend_standard());
+
+        let testnet = Address::p2mr(merkle_root, AddressParams::TESTNET4);
+        let signet = Address::p2mr(merkle_root, AddressParams::SIGNET);
+        let regtest = Address::p2mr(merkle_root, AddressParams::REGTEST);
+        assert!(testnet.to_string().starts_with("tb1z"));
+        assert_eq!(signet.to_string(), testnet.to_string());
+        assert!(regtest.to_string().starts_with("bcrt1z"));
+        assert_eq!(testnet.to_string().parse::<Address<_>>().unwrap().assume_checked(), testnet);
+        assert_eq!(regtest.to_string().parse::<Address<_>>().unwrap().assume_checked(), regtest);
+        assert!(testnet.to_unchecked().is_valid_for_network(AddressParams::TESTNET4));
+        assert!(testnet.to_unchecked().is_valid_for_network(AddressParams::TESTNET3));
+        assert!(signet.to_unchecked().is_valid_for_network(AddressParams::SIGNET));
+        assert!(regtest.to_unchecked().is_valid_for_network(AddressParams::REGTEST));
+        assert!(!regtest.to_unchecked().is_valid_for_network(AddressParams::MAINNET));
+        assert!(!address.is_related_to_pubkey(
+            "0347ff3dacd07a1f43805ec6808e801505a6e18245178609972a68afbc2777ff2b"
+                .parse()
+                .unwrap()
+        ));
     }
 
     #[test]
