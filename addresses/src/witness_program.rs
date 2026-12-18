@@ -270,10 +270,7 @@ mod tests {
         assert!(p2mr.is_p2mr());
         assert!(!p2mr.is_p2tr());
         assert!(!p2mr.is_p2wsh());
-        assert_eq!(
-            WitnessProgram::p2mr(TapNodeHash::from_byte_array(arbitrary_bytes)),
-            p2mr
-        );
+        assert_eq!(WitnessProgram::p2mr(TapNodeHash::from_byte_array(arbitrary_bytes)), p2mr);
 
         let short = WitnessProgram::new(WitnessVersion::V2, &[0u8; 20]).expect("valid program");
         assert!(!short.is_p2mr());

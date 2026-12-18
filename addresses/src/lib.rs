@@ -1707,10 +1707,7 @@ mod tests {
         assert_eq!(script.as_bytes().len(), 34);
         assert_eq!(script.as_bytes()[0], WitnessVersion::V2.to_num() + 0x50);
         assert_eq!(&script.as_bytes()[2..], merkle_root.as_byte_array());
-        assert_eq!(
-            Address::from_script(&script, AddressParams::MAINNET).unwrap(),
-            address
-        );
+        assert_eq!(Address::from_script(&script, AddressParams::MAINNET).unwrap(), address);
 
         // A 20-byte version 2 program stays an untyped future witness version.
         let future = "bc1zw508d6qejxtdg4y5r3zarvaryvaxxpcs"
@@ -1735,9 +1732,7 @@ mod tests {
         assert!(regtest.to_unchecked().is_valid_for_network(AddressParams::REGTEST));
         assert!(!regtest.to_unchecked().is_valid_for_network(AddressParams::MAINNET));
         assert!(!address.is_related_to_pubkey(
-            "0347ff3dacd07a1f43805ec6808e801505a6e18245178609972a68afbc2777ff2b"
-                .parse()
-                .unwrap()
+            "0347ff3dacd07a1f43805ec6808e801505a6e18245178609972a68afbc2777ff2b".parse().unwrap()
         ));
     }
 
