@@ -80,6 +80,11 @@ impl WitnessProgram {
         Self { version: WitnessVersion::V1, program: ArrayVec::from_slice(&program) }
     }
 
+    /// Constructs a new [`WitnessProgram`] from a 32 byte P2MR Merkle root.
+    fn new_p2mr(program: [u8; 32]) -> Self {
+        Self { version: WitnessVersion::V2, program: ArrayVec::from_slice(&program) }
+    }
+
     /// Constructs a new [`WitnessProgram`] from `pk` for a P2WPKH output.
     pub fn p2wpkh(pk: FullPublicKey) -> Self {
         let hash = pk.wpubkey_hash();
@@ -124,6 +129,14 @@ impl WitnessProgram {
         Self { version: WitnessVersion::V1, program: ArrayVec::from_slice(&P2A_PROGRAM) }
     }
 
+    /// Constructs a new [`WitnessProgram`] from a script-tree Merkle root for a P2MR output.
+    ///
+    /// The witness program is the Merkle root itself. P2MR does not tweak an internal key.
+    /// See [BIP-0360].
+    ///
+    /// [BIP-0360]: <https://github.com/bitcoin-hashcover/bips/blob/master/bip-0360.mediawiki>
+    pub fn p2mr(merkle_root: TapNodeHash) -> Self { Self::new_p2mr(merkle_root.to_byte_array()) }
+
     /// Returns the witness program version.
     pub fn version(&self) -> WitnessVersion { self.version }
 
@@ -149,6 +162,11 @@ impl WitnessProgram {
 
     /// Returns `true` if this witness program is for a P2TR output.
     pub fn is_p2tr(&self) -> bool { self.version == WitnessVersion::V1 && self.program.len() == 32 }
+
+    /// Returns `true` if this witness program is for a P2MR output.
+    ///
+    /// P2MR is witness version 2 with a 32-byte program. Other version 2 lengths are not P2MR.
+    pub fn is_p2mr(&self) -> bool { self.version == WitnessVersion::V2 && self.program.len() == 32 }
 
     /// Returns `true` if this witness program is for a P2A output.
     pub fn is_p2a(&self) -> bool {
@@ -242,5 +260,20 @@ mod tests {
         assert!(WitnessProgram::new(WitnessVersion::V1, &p2a_bytes)
             .expect("valid witness program")
             .is_p2a());
+    }
+
+    #[test]
+    fn valid_v2_witness_programs() {
+        let arbitrary_bytes = [0x11; 32];
+        let p2mr = WitnessProgram::new(WitnessVersion::V2, &arbitrary_bytes)
+            .expect("valid witness program");
+        assert!(p2mr.is_p2mr());
+        assert!(!p2mr.is_p2tr());
+        assert!(!p2mr.is_p2wsh());
+        assert_eq!(WitnessProgram::p2mr(TapNodeHash::from_byte_array(arbitrary_bytes)), p2mr);
+
+        let short = WitnessProgram::new(WitnessVersion::V2, &[0u8; 20]).expect("valid program");
+        assert!(!short.is_p2mr());
+        assert_eq!(short.version(), WitnessVersion::V2);
     }
 }

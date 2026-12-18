@@ -140,7 +140,8 @@ pub(crate) const P2A_PROGRAM: [u8; 2] = [78, 115];
 ///
 /// Does not do any checks on version or program length.
 ///
-/// Convenience method used by `new_p2a`, `new_p2wpkh`, `new_p2wsh`, `new_p2tr`, and `new_p2tr_tweaked`.
+/// Convenience method used by `new_p2a`, `new_p2wpkh`, `new_p2wsh`, `new_p2tr`, `new_p2tr_tweaked`,
+/// and `new_p2mr`.
 // This function is duplicated in addresses and bitcoin. If you make any changes, please update all three.
 pub(crate) fn new_witness_program_unchecked<T: AsRef<PushBytes>, Tg>(
     version: WitnessVersion,

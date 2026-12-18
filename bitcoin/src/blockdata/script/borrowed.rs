@@ -295,6 +295,20 @@ internal_macros::define_extension_trait! {
                 && self.as_bytes()[1] == OP_PUSHBYTES_32.to_u8()
         }
 
+        /// Checks whether a script pubkey is a pay-to-Merkle-root (P2MR) output.
+        ///
+        /// A P2MR output is a native SegWit version 2 program whose 32-byte witness program is
+        /// the Merkle root of a script tree. Other version 2 program lengths are not P2MR.
+        /// See [BIP-0360].
+        ///
+        /// [BIP-0360]: <https://github.com/bitcoin-hashcover/bips/blob/master/bip-0360.mediawiki>
+        #[inline]
+        fn is_p2mr(&self) -> bool {
+            self.len() == 34
+                && self.witness_version() == Some(WitnessVersion::V2)
+                && self.as_bytes()[1] == OP_PUSHBYTES_32.to_u8()
+        }
+
         /// Check if this is an OP_RETURN that obeys Bitcoin Core standardness policy.
         ///
         /// What this function considers to be standard may change without warning pending Bitcoin Core

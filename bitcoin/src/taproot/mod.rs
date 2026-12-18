@@ -2,9 +2,11 @@
 
 //! Bitcoin Taproot.
 //!
-//! This module provides support for Taproot tagged hashes.
+//! This module provides support for Taproot tagged hashes and for pay-to-Merkle-root (P2MR)
+//! script trees, which reuse those hashes and do not tweak an internal key.
 
 pub mod merkle_branch;
+pub mod p2mr;
 
 use core::cmp::{Ordering, Reverse};
 #[cfg(feature = "serde")]
@@ -46,6 +48,15 @@ pub use self::error::{
     HiddenNodesError, IncompleteBuilderError, InvalidControlBlockSizeError,
     InvalidMerkleBranchSizeError, InvalidMerkleTreeDepthError, InvalidTaprootLeafVersionError,
     SigFromSliceError, TaprootBuilderError, TaprootError,
+};
+#[doc(no_inline)]
+pub use self::p2mr::{
+    InvalidP2mrControlBlockSizeError, InvalidP2mrControlByteError, P2mrBuilderError,
+    P2mrControlBlockError,
+};
+#[doc(inline)]
+pub use self::p2mr::{
+    P2mrControlBlock, P2mrSpendInfo, P2MR_CONTROL_BASE_SIZE, P2MR_CONTROL_MAX_SIZE,
 };
 #[doc(inline)]
 pub use crate::XOnlyPublicKey;
@@ -540,6 +551,31 @@ impl TaprootBuilder {
                     unreachable!("size checked above. Builder guarantees the last element is Some")
                 },
             _ => Err(self),
+        }
+    }
+
+    /// Finalizes a pay-to-Merkle-root (P2MR) script tree.
+    ///
+    /// The Merkle root is the witness program. P2MR does not take an internal key and does not
+    /// apply a Taproot tweak. See [BIP-0360]. The builder must contain exactly one completed
+    /// script tree.
+    ///
+    /// # Errors
+    ///
+    /// - [`P2mrBuilderError::EmptyTree`] when no leaves were added. P2MR requires at least one leaf.
+    /// - [`P2mrBuilderError::Incomplete`] when the leaves do not form a complete binary tree.
+    ///
+    /// [BIP-0360]: <https://github.com/bitcoin-hashcover/bips/blob/master/bip-0360.mediawiki>
+    pub fn finalize_p2mr(mut self) -> Result<P2mrSpendInfo, P2mrBuilderError> {
+        match self.branch.len() {
+            0 => Err(P2mrBuilderError::EmptyTree),
+            1 =>
+                if let Some(Some(node)) = self.branch.pop() {
+                    Ok(P2mrSpendInfo::from_node_info(&node))
+                } else {
+                    unreachable!("size checked above. Builder guarantees the last element is Some")
+                },
+            _ => Err(P2mrBuilderError::Incomplete(self)),
         }
     }
 
