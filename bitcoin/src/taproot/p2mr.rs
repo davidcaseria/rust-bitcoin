@@ -210,8 +210,6 @@ impl P2mrControlBlock {
 #[cfg(feature = "arbitrary")]
 impl<'a> arbitrary::Arbitrary<'a> for P2mrControlBlock {
     fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
-        use arbitrary::Arbitrary;
-
         Ok(Self {
             leaf_version: LeafVersion::arbitrary(u)?,
             merkle_branch: TaprootMerkleBranchBuf::arbitrary(u)?,
@@ -423,7 +421,7 @@ mod tests {
             .expect("leaf")
             .finalize_p2mr()
             .expect("one leaf");
-        let block = info.control_block(&key(&leaf, LeafVersion::TapScript)).expect("control block");
+        let block = info.control_block(key(&leaf, LeafVersion::TapScript)).expect("control block");
 
         assert_eq!(block.serialize(), vec![0xc1]);
         assert_eq!(info.merkle_root(), TapNodeHash::from_script(&leaf, LeafVersion::TapScript));
@@ -447,15 +445,14 @@ mod tests {
             .unwrap();
 
         for leaf in [&left, &right] {
-            let block = info.control_block(&key(leaf, LeafVersion::TapScript)).unwrap();
+            let block = info.control_block(key(leaf, LeafVersion::TapScript)).unwrap();
             assert_eq!(block.merkle_branch.len(), 1);
             assert_eq!(block.serialize()[0] & 1, 1);
             assert!(block.verify_commitment(info.merkle_root(), leaf));
             assert_eq!(P2mrControlBlock::decode(&block.serialize()).unwrap(), block);
         }
 
-        let mut bytes =
-            info.control_block(&key(&left, LeafVersion::TapScript)).unwrap().serialize();
+        let mut bytes = info.control_block(key(&left, LeafVersion::TapScript)).unwrap().serialize();
         let last = bytes.len() - 1;
         bytes[last] ^= 0xff;
         let tampered = P2mrControlBlock::decode(&bytes).unwrap();
@@ -477,7 +474,7 @@ mod tests {
             .unwrap()
             .finalize_p2mr()
             .unwrap();
-        let blocks = info.control_blocks(&key(&leaf, version));
+        let blocks = info.control_blocks(key(&leaf, version));
         assert_eq!(blocks.len(), 2);
         assert!(blocks.iter().all(|block| {
             block.serialize()[0] == 0xfb && block.verify_commitment(info.merkle_root(), &leaf)
@@ -496,7 +493,7 @@ mod tests {
             .finalize_p2mr()
             .unwrap();
         assert_eq!(info.script_map().len(), 1);
-        let block = info.control_block(&key(&leaf, LeafVersion::TapScript)).unwrap();
+        let block = info.control_block(key(&leaf, LeafVersion::TapScript)).unwrap();
         assert!(block.verify_commitment(info.merkle_root(), &leaf));
     }
 
@@ -520,7 +517,7 @@ mod tests {
             Err(P2mrControlBlockError::InvalidSize(error)) if error.invalid_control_block_size() == 0
         ));
         assert!(matches!(
-            P2mrControlBlock::decode(&vec![0xc1; 34]),
+            P2mrControlBlock::decode(&[0xc1; 34]),
             Err(P2mrControlBlockError::InvalidSize(_))
         ));
         assert!(matches!(
