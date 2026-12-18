@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Add `ScriptPubKey::is_p2mr` for pay-to-Merkle-root (P2MR, BIP-0360) outputs: native SegWit
+  version 2 programs of 32 bytes. Existing output-type checks are unchanged.
+
 - BIP-0380: Add `key_expression::PublicKeyExpression` for compressed, uncompressed, and BIP-0386
   x-only public keys with an optional key origin.
 - Add `bip32::EncodedXpub` and `bip32::EncodedXpriv` for extended keys with arbitrary version bytes.

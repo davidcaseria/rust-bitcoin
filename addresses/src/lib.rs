@@ -174,6 +174,14 @@ pub trait ScriptPubKeyBufExt: sealed::Sealed {
     /// Generates P2TR for key spending path for a known [`TweakedPublicKey`].
     fn new_p2tr_tweaked(output_key: TweakedPublicKey) -> Self;
 
+    /// Generates a pay-to-Merkle-root (P2MR) script pubkey from a script-tree Merkle root.
+    ///
+    /// The script is `OP_2 OP_PUSHBYTES_32 <merkle root>`. P2MR commits to the Merkle root
+    /// directly and does not tweak an internal key. See [BIP-0360].
+    ///
+    /// [BIP-0360]: <https://github.com/bitcoin-hashcover/bips/blob/master/bip-0360.mediawiki>
+    fn new_p2mr(merkle_root: TapNodeHash) -> Self;
+
     /// Generates P2WSH-type of scriptPubkey with a given [`WitnessProgram`].
     fn new_witness_program(witness_program: &WitnessProgram) -> Self;
 }
@@ -207,6 +215,11 @@ impl ScriptPubKeyBufExt for ScriptPubKeyBuf {
     fn new_p2tr_tweaked(output_key: TweakedPublicKey) -> Self {
         // output key is 32 bytes long, so it's safe to use `new_witness_program_unchecked` (Segwitv1)
         new_witness_program_unchecked(WitnessVersion::V1, output_key.serialize())
+    }
+
+    fn new_p2mr(merkle_root: TapNodeHash) -> Self {
+        // The Merkle root is 32 bytes, so it's safe to use `new_witness_program_unchecked` (Segwit v2).
+        new_witness_program_unchecked(WitnessVersion::V2, merkle_root.to_byte_array())
     }
 
     fn new_witness_program(witness_program: &WitnessProgram) -> Self {
@@ -1328,7 +1341,8 @@ fn segwit_redeem_hash(pubkey_hash: PubkeyHash) -> hash160::Hash {
 ///
 /// Does not do any checks on version or program length.
 ///
-/// Convenience method used by `new_p2a`, `new_p2wpkh`, `new_p2wsh`, `new_p2tr`, and `new_p2tr_tweaked`.
+/// Convenience method used by `new_p2a`, `new_p2wpkh`, `new_p2wsh`, `new_p2tr`, `new_p2tr_tweaked`,
+/// and `new_p2mr`.
 // This function is duplicated in bitcoin and primitives. If you make any changes, please update all three.
 #[cfg(feature = "alloc")]
 fn new_witness_program_unchecked<T: AsRef<PushBytes>, Tg>(

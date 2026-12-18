@@ -297,7 +297,27 @@ fn script_generators() {
     let wscript_hash = script.wscript_hash().expect("script is less than 10,000 bytes");
     let p2wsh = ScriptPubKeyBuf::new_p2wsh(wscript_hash);
     assert!(p2wsh.is_p2wsh());
+    assert!(!p2wsh.is_p2mr());
     assert_eq!(script.to_p2wsh().unwrap(), p2wsh);
+
+    let merkle_root = crate::TapNodeHash::from_byte_array([0x11; 32]);
+    let p2mr = ScriptPubKeyBuf::new_p2mr(merkle_root);
+    assert!(p2mr.is_p2mr());
+    assert!(!p2mr.is_p2tr());
+    assert!(!p2mr.is_p2wsh());
+    assert_eq!(p2mr.witness_version(), Some(WitnessVersion::V2));
+    assert_eq!(p2mr.as_bytes()[0], 0x52);
+    assert_eq!(&p2mr.as_bytes()[2..], merkle_root.as_byte_array());
+
+    let short_v2 = WitnessProgram::new(WitnessVersion::V2, &[0u8; 20]).expect("20-byte program");
+    let short_v2 = ScriptPubKeyBuf::new_witness_program(&short_v2);
+    assert_eq!(short_v2.witness_version(), Some(WitnessVersion::V2));
+    assert!(!short_v2.is_p2mr());
+
+    let v1 = WitnessProgram::new(WitnessVersion::V1, &[0x11; 32]).expect("32-byte program");
+    let p2tr = ScriptPubKeyBuf::new_witness_program(&v1);
+    assert!(p2tr.is_p2tr());
+    assert!(!p2tr.is_p2mr());
 
     // Test data are taken from the second output of
     // 2ccb3a1f745eb4eefcf29391460250adda5fab78aaddb902d25d3cd97d9d8e61 transaction
